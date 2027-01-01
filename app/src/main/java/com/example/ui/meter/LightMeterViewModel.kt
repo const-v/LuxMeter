@@ -582,6 +582,9 @@ class LightMeterViewModel @JvmOverloads constructor(
 
   /** One nearest supported shutter for each available aperture, using the active metering target. */
   fun getEquivalentExposurePairs(): List<EquivalentExposurePair> {
+    if (!_hasReading.value || _readingStatus.value == ReadingStatus.WAITING) {
+      return availableApertures.map { EquivalentExposurePair(it, null) }
+    }
     val evForIso = computeEvForActiveIso()
     if (!evForIso.isFinite()) return availableApertures.map { EquivalentExposurePair(it, null) }
     val stock = _selectedFilmStock.value
