@@ -47,6 +47,12 @@ private const val MIN_DIAL_TOLERANCE_STOPS = 0.6
 enum class MeasurementSource { CAMERA, SENSOR, SUNNY_16 }
 enum class ReadingStatus { WAITING, LIVE, HELD, UNAVAILABLE }
 
+data class EquivalentExposurePair(
+  val aperture: Double,
+  val shutterSeconds: Double?,
+  val bulb: Boolean = false
+)
+
 class LightMeterViewModel @JvmOverloads constructor(
   application: Application,
   repositoryOverride: FilmRepository? = null
@@ -572,6 +578,32 @@ class LightMeterViewModel @JvmOverloads constructor(
     val seconds = getRawShutterSeconds() ?: return null
     val ev = computeEvForActiveIso()
     return if (ev.isFinite()) ExposureCalculator.calculateEvDelta(_selectedApertureIndex.value, seconds, ev, availableApertures) else null
+  }
+
+  /** One nearest supported shutter for each available aperture, using the active metering target. */
+  fun getEquivalentExposurePairs(): List<EquivalentExposurePair> {
+    val evForIso = computeEvForActiveIso()
+    if (!evForIso.isFinite()) return availableApertures.map { EquivalentExposurePair(it, null) }
+    val stock = _selectedFilmStock.value
+    val shutters = availableShutterSeconds
+    return availableApertures.map { aperture ->
+      val meteredTarget = aperture * aperture / 2.0.pow(evForIso)
+      val correctedTarget = if (stock == null || !stock.hasReciprocityProfile) meteredTarget
+        else stock.calculateCorrectedExposure(meteredTarget)
+      if (correctedTarget == null) {
+        EquivalentExposurePair(aperture, null)
+      } else if (_currentCameraSetup.value?.allowsBulb != false && correctedTarget >= 1.0) {
+        EquivalentExposurePair(aperture, correctedTarget, bulb = true)
+      } else {
+        val nearest = shutters.mapNotNull { actual ->
+          val equivalentMetered = if (stock == null || !stock.hasReciprocityProfile) actual
+            else stock.calculateMeteredExposure(actual) ?: return@mapNotNull null
+          if (!equivalentMetered.isFinite() || equivalentMetered <= 0.0) null
+          else actual to abs(log2(equivalentMetered) - log2(meteredTarget))
+        }.minByOrNull { it.second }?.first
+        EquivalentExposurePair(aperture, nearest)
+      }
+    }
   }
 
   fun getExposureGuidance(): String? {

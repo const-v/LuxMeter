@@ -150,6 +150,7 @@ fun LightMeterScreen(
   val requiresBulb = mode == ExposureMode.APERTURE_PRIORITY && correctedSeconds != null && correctedSeconds >= 1.0 &&
     viewModel.availableShutterSeconds.none { abs(it - correctedSeconds) < 1e-6 }
   val ev100 = if (measuredEv != null) viewModel.computeEv100() else Double.NaN
+  val equivalentPairs = viewModel.getEquivalentExposurePairs()
   val evDelta = viewModel.getEvDelta()
   val dialTolerance = viewModel.exposureToleranceStops()
   val exposureGuidance = viewModel.getExposureGuidance()
@@ -291,6 +292,26 @@ fun LightMeterScreen(
             viewModel::setShutterIndex, { picker = "shutter" }, { viewModel.hapticManager.performDialClick(view) }, compactDials)
         }
       )
+
+      Text("Equivalent exposures", style = MaterialTheme.typography.titleSmall)
+      equivalentPairs.chunked(2).forEach { rowPairs ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          rowPairs.forEach { pair ->
+            Row(
+              Modifier.weight(1f),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(ExposureCalculator.formatAperture(pair.aperture), style = MaterialTheme.typography.bodyMedium)
+              val shutter = pair.shutterSeconds?.let {
+                (if (pair.bulb) "B · " else "") + ExposureCalculator.formatSeconds(it)
+              } ?: "—"
+              Text(shutter, style = MaterialTheme.typography.bodyMedium)
+            }
+          }
+          if (rowPairs.size == 1) Spacer(Modifier.weight(1f))
+        }
+      }
 
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = { showAdjustments = true }, enabled = !saving) {
